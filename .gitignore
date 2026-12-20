@@ -4,3 +4,5 @@ playwright-report/
 .env
 .env.*
 !.env.example
+allure-results/
+allure-report/
