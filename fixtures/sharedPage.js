@@ -1,11 +1,14 @@
-const { test } = require('@playwright/test');
+const { test } = require('./baseFixture');
+const { env } = require('../utils/environment');
 
 // Serial tests keep the same page, so Playwright's per-test video fixture cannot own it.
 function sharedPage(setup) {
   let page;
-  test.beforeEach(async ({ browser }, info) => {
+  test.beforeEach(async ({ browser, storageState }, info) => {
     if (page) return;
-    page = await browser.newPage({ recordVideo: { dir: info.outputPath('recording') } });
+    page = await browser.newPage({ storageState, recordVideo: { dir: info.outputPath('recording') } });
+    await page.goto(env.FIELDY_URL, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).first().waitFor();
     await setup(page);
   });
 

@@ -38,10 +38,19 @@ function ContactsSmokePage(page, progress, write) {
   async function verifyAccount(env) {
     checkOrigin();
     progress.stage = 'opening the profile menu';
-    await page.getByRole(ui.profile.role, { name: ui.profile.name }).click();
+    const email = env.FIELDY_EMAIL.trim();
+    const account = page.locator('button[aria-haspopup="menu"]').filter({
+      has: page.getByText(email, { exact: true }),
+    });
+    const trigger = account.or(page.getByRole(ui.profile.role, { name: ui.profile.name }));
+    await trigger.click({ timeout: 15000 });
     const panel = page.locator(ui.profile.panel).filter({ visible: true });
     progress.stage = 'checking the profile email';
-    await panel.getByText(env.FIELDY_EMAIL.trim(), { exact: true }).waitFor();
+    await panel.waitFor({ timeout: 15000 });
+    // Some layouts display the account email on the menu trigger.
+    if (!(await trigger.getByText(email, { exact: true }).isVisible())) {
+      await panel.getByText(email, { exact: true }).waitFor({ timeout: 15000 });
+    }
     progress.stage = 'checking the workspace against FIELDY_QA_TENANT';
     const tenant = env.FIELDY_QA_TENANT?.trim();
     const matched = await checkWorkspace(tenant, false);
@@ -97,32 +106,7 @@ function ContactsSmokePage(page, progress, write) {
     await findContact(updated);
   }
 
-  async function open(url, env) {
-    progress.stage = 'waiting for the login redirect';
-    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
-    await page.waitForURL((u) => u.origin === origin && u.pathname === '/login', {
-      waitUntil: 'domcontentloaded',
-    });
-
-    progress.stage = 'entering the email';
-    await page
-      .locator('input#email, input[placeholder="Enter email or username"]')
-      .fill(env.FIELDY_EMAIL.trim());
-    progress.stage = 'entering the password';
-    await page
-      .locator('input#password, input[placeholder="Enter your password"]')
-      .fill(env.FIELDY_PASSWORD);
-    progress.stage = 'clicking Sign in';
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-
-    progress.stage = 'waiting for the Dashboard heading';
-    await page.waitForURL((u) => u.origin === origin && u.pathname !== '/login', {
-      waitUntil: 'domcontentloaded',
-    });
-    await page
-      .getByRole('heading', { name: 'Dashboard', exact: true })
-      .first()
-      .waitFor({ state: 'visible' });
+  async function open(env) {
 
     progress.stage = 'opening Contacts';
     checkOrigin();

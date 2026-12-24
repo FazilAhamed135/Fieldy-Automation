@@ -161,12 +161,13 @@ function ContactPage(page, progress, related) {
     // The pencil is icon-only. Confirm its own tooltip before clicking.
     await main.getByText(initial.email, { exact: true }).first().waitFor();
     const pencil = main
-      .locator('button.text-brand-700:visible')
+      .locator(initial.parentType === 'company' ? 'button.text-brand.border-brand:visible' : 'button.text-brand-700:visible')
       .filter({ has: page.locator('svg') });
-    await expect(pencil).toHaveCount(1);
-    await pencil.hover();
-    await expect(pencil).toHaveAccessibleDescription('Edit', { timeout: 10000 });
-    await pencil.click();
+    const edit = initial.parentType === 'company' ? pencil.first() : pencil;
+    await expect(edit).toHaveCount(1);
+    await edit.hover();
+    await expect(edit).toHaveAccessibleDescription('Edit', { timeout: 10000 });
+    await edit.click();
     progress.stage = 'waiting for the Contact Edit form';
     await formFor(page).getByRole('button', exact('Update changes')).waitFor();
     const form = formFor(page);
@@ -221,6 +222,7 @@ function ContactPage(page, progress, related) {
     saveContact,
     openCreated,
     verify,
+    openEditForm,
     edit,
     openDetail,
   };

@@ -6,6 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "test:production": "node scripts/runProduction.js",
+    "report:failures": "node reporters/failureReport.js",
     "test": "node node_modules/@playwright/test/cli.js test",
     "test:headed": "npm test -- --headed",
     "allure:generate": "allure generate test-results/allure-results --clean -o allure-report",

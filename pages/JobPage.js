@@ -1,30 +1,30 @@
 const { expect } = require('@playwright/test');
 const { exact } = require('../utils/fieldy');
-const { setAssetDate: setDate, addTag } = require('./formControls');
+const { setAssetDate: setDate, addTag, selectTime, uploadFile } = require('./formControls');
 const { jobData } = require('../test-data/contactData');
 
 function JobPage(page) {
-  async function createAndEdit(contact, associate) {
-    const detail = page.url();
+  async function runJob(contact, associate, openAssetDetail) {
+    const asset = contact.assetName;
+    const detail = openAssetDetail || page.url();
     const { origin, pathname } = new URL(detail);
     const id = contact.id;
     const first = jobData(id, false);
-    const next = jobData(id, true);
     const main = page.locator('main');
     const jobs = main.getByRole('tabpanel', exact('Jobs'));
     const guard = () => expect(new URL(page.url()).origin).toBe(origin);
 
     async function openJobs() {
       guard();
-      await main.getByText(contact.email, { exact: true }).first().waitFor();
+      await main.getByText(asset || contact.email, { exact: true }).first().waitFor();
       await main.getByRole('tab', exact('Jobs')).click();
       await jobs.getByPlaceholder('Search jobs').waitFor();
     }
 
     async function fill(data, editing) {
       guard();
-      await main.getByText(contact.name, { exact: true }).first().waitFor();
-      await expect(main.getByRole('radio', exact('General Service'))).toBeChecked();
+      await main.getByText(asset || contact.name, { exact: true }).first().waitFor();
+      await expect(main.getByRole('radio', exact(asset ? 'Asset' : 'General Service'))).toBeChecked();
       const site = main.getByPlaceholder('Select location', { exact: true });
       await expect(site).toHaveValue(/\S/);
       if (editing) await expect(site).toHaveValue(first.site);
@@ -50,19 +50,15 @@ function JobPage(page) {
         await main.locator('#' + key).fill(data[key]);
       }
       await addTag(form, data.tag, editing && first.tag);
-      await main.locator('input[type=file]').setInputFiles({
+      await uploadFile(main.locator('input[type=file]'), {
         name: data.file,
         mimeType: 'text/plain',
         buffer: Buffer.from(data.description),
       });
       for (let i = 0; i < 2; i++) {
         await setDate(page, main, i, data.day);
-        await main
-          .getByRole('button', { name: /^\d{2}-\d{2}-\d{4}$/ })
-          .nth(i)
-          .locator('xpath=following::button[1]')
-          .click();
-        await page.getByRole('option', exact(data.times[i])).click();
+        const date = main.getByRole('button', { name: /^\d{2}-\d{2}-\d{4}$/ }).nth(i);
+        await selectTime(date, data.times[i]);
       }
       if (!editing) {
         await main.locator('#assigned_technicians').click();
@@ -78,19 +74,23 @@ function JobPage(page) {
       await main.locator('#title').waitFor({ state: 'hidden' });
     }
 
-    await openJobs();
-    const link = jobs.getByRole('link', exact('Add job'));
-    const url = new URL(await link.getAttribute('href'), detail);
-    expect(url.origin).toBe(origin);
-    expect(url.searchParams.get('created_for')).toBe('contact');
-    expect(url.searchParams.get('id')).toBe(pathname.split('/').filter(Boolean).at(-1));
-    await link.click();
-    // Some Fieldy builds leave the Jobs tab open after the link click.
-    try {
-      await main.locator('#title').waitFor({ timeout: 5000 });
-    } catch (error) {
-      if (error.name !== 'TimeoutError' || new URL(page.url()).pathname !== pathname) throw error;
-      await page.goto(url.href);
+    if (!openAssetDetail) {
+      await openJobs();
+      const link = jobs.getByRole('link', exact('Add job'));
+      const url = new URL(await link.getAttribute('href'), detail);
+      expect(url.origin).toBe(origin);
+      expect(url.searchParams.get('created_for')).toBe(contact.parentType ?? 'contact');
+      expect(url.searchParams.get('id')).toBe(pathname.split('/').filter(Boolean).at(-1));
+      await link.click();
+      try {
+        await main.locator('#title').waitFor({ timeout: 5000 });
+      } catch (error) {
+        if (error.name !== 'TimeoutError' || new URL(page.url()).pathname !== pathname) throw error;
+        await page.goto(url.href);
+      }
+    } else {
+      expect(contact.parentType).toBe('asset');
+      await main.locator('#title').waitFor();
     }
     await fill(first, false);
     console.log('Created', first.title);
@@ -106,14 +106,16 @@ function JobPage(page) {
       const day = data.day.split('-').reverse().join('-');
       const checks = [
         data.title,
-        contact.name,
-        contact.email,
+        ...(asset ? [asset] : [contact.name]),
+        ...(asset ? [] : contact.parentType === 'company'
+          ? [contact.contact.name, contact.contact.email]
+          : [contact.email]),
         data.description,
         data.tag,
         'Priority: ' + data.priority_id,
         'Business unit: ' + data.business_unit_id,
         'Service type: ' + data.service_type_id,
-        'Service Category General Service',
+        'Service Category ' + (asset ? 'Asset' : 'General Service'),
         'Job Location ' + data.location,
         'Assign to: ' + associate,
         'Start date & time: ' + day + ' | ' + data.times[0],
@@ -139,14 +141,23 @@ function JobPage(page) {
       return page.url();
     }
     const original = await reopen(first);
+    if (asset) return original;
+    const next = jobData(id, true);
     guard();
     await main.locator('button.border-brand-300').click();
     await fill(next, true);
     expect(await reopen(next)).toBe(original);
-    console.log('PASS - General Service job created, edited and verified for', contact.name);
+    console.log('PASS - Job created, edited and verified for', asset || contact.name);
   }
 
-  return { createAndEdit };
+  return {
+    createAndEdit: (customer, associate) => runJob(customer, associate),
+    createForAsset(asset, associate, detail) {
+      expect(asset.parentType).toBe('asset');
+      expect(asset.assetName).toBeTruthy();
+      return runJob(asset, associate, detail);
+    },
+  };
 }
 
 module.exports = { JobPage };

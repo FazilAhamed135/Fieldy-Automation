@@ -6,14 +6,22 @@ function LoginPage(page) {
   async function signIn(url, env) {
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.waitForURL((u) => u.origin === origin && u.pathname === '/login');
-    await page
-      .locator('input#email, input[placeholder="Enter email or username"]')
-      .fill(env.FIELDY_EMAIL.trim());
-    await page
-      .locator('input#password, input[placeholder="Enter your password"]')
-      .fill(env.FIELDY_PASSWORD);
+    // Let the login form process keyboard and blur events before submission.
+    for (const [selector, value] of [
+      ['input#email, input[placeholder="Enter email or username"]', env.FIELDY_EMAIL.trim()],
+      ['input#password, input[placeholder="Enter your password"]', env.FIELDY_PASSWORD],
+    ]) {
+      const input = page.locator(selector);
+      await input.click();
+      await input.clear();
+      await input.pressSequentially(value, { delay: 120 });
+      await input.press('Tab');
+    }
     await page.getByRole('button', exact('Sign in')).click();
-    await page.getByRole('heading', exact('Dashboard')).first().waitFor();
+    const dashboard = page.getByRole('heading', exact('Dashboard')).first();
+    const rejected = page.getByText('Not authenticated', { exact: true });
+    await dashboard.or(rejected).first().waitFor({ state: 'visible', timeout: 90000 });
+    if (await rejected.isVisible()) throw new Error('Fieldy rejected sign-in');
   }
 
   async function signInToTenant(env) {

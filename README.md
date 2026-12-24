@@ -1,8 +1,15 @@
 # Fieldy contact automation
 
+From a fresh terminal, run `npm run test:production -- --read-only` to check authentication
+using the production account in `.env`. Run `npm run test:production` for the complete
+Contact, Company and Global Asset workflows. This creates and edits live records, including
+invoices. These settings apply only to the launched process. With FIELDY_ENV unset,
+Playwright defaults to QA. If both QA login fields are empty and production credentials
+are configured, it runs read-only production checks. An explicit FIELDY_ENV always wins.
+
 ## Start here
 
-Open [the contact tests](tests/contact-e2e.spec.js) and search for **01 Fill contact**. Read tests 01 through 05 in order. They use one tab and one contact. The first three steps fill the form. Step 04 saves it. Step 05 edits the same contact and checks that the saved changes survived reopening.
+Open [the contact tests](tests/Contact.spec.js) and search for **01 Fill contact**. Read tests 01 through 05 in order. They use one tab and one contact. The first three steps fill the form. Step 04 saves it. Step 05 edits the same contact and checks that the saved changes survived reopening.
 
 - **page** is a browser tab. **contactPage** groups the things you can do on that tab.
 - **await** tells JavaScript to wait for an action to finish before starting the next line.
@@ -22,7 +29,7 @@ npx playwright test --list --reporter=list
 ## Running the contact suite
 
 
-All 13 sequential Playwright tests live in `tests/contact-e2e.spec.js`. Run from the project folder in PowerShell with Node.js 22 or newer. Install dependencies with `npm ci` and `npx playwright install chromium`. QA is the default. The ignored .env.qa file holds QA credentials for https://whitney-zamora.zaicrm.com/en. Set FIELDY_QA_TENANT to the exact visible workspace name for records.spec.js and the writable smoke check.
+The smoke check and 13 sequential Playwright tests live in `tests/Contact.spec.js`. By default, Contact.spec.js includes the smoke check and all 13 flows. QA also includes a separate Contact list test that requires FIELDY_QA_TENANT and creates a second contact. Set FIELDY_SMOKE_MODE to read for smoke only. Run from the project folder in PowerShell with Node.js 22 or newer. Install dependencies with `npm ci` and `npx playwright install chromium`. QA is the default. The ignored .env.qa file holds QA credentials for https://whitney-zamora.zaicrm.com/en. Set FIELDY_QA_TENANT to the exact visible workspace name for records.spec.js and the writable smoke check.
 
 Set FIELDY_ENV to qa for the examples below. Production uses FIELDY_ENV=production and the original .env for https://automationcodex.getfieldy.com. Production ignores FIELDY_ENABLE_WRITES and requires a separate explicit FIELDY_ALLOW_PRODUCTION_WRITES=yes to modify records. Keep this unset for read-only checks.
 
@@ -33,7 +40,7 @@ $previous = $env:FIELDY_ENABLE_WRITES
 try {
   $env:FIELDY_ENABLE_WRITES = 'yes'
   $env:FIELDY_MODULES = 'Job,AMC,Task,Visit,Estimate,Invoice,Comments,Follow-up'
-  npx playwright test contact-e2e.spec.js --headed
+  npx playwright test Contact.spec.js --headed
 } finally {
   $env:FIELDY_MODULES = $previousModules
   $env:FIELDY_ENABLE_WRITES = $previous
@@ -42,7 +49,7 @@ try {
 
 The tests share one browser page and one disposable contact. Tests 01–05 fill the contact, add its location and asset, save, verify and edit all three. Tests 06–13 use that revised contact in order for Job, AMC, Task, Visit, Estimate, Invoice, Comments and Follow-up. A failure skips the remaining dependent tests. The records remain in QA.
 
-Set FIELDY_MODULES to a comma-separated list of exact module names to run a subset. The five contact setup tests still run. Omit --headed for headless mode. List the tests without signing in with `npx playwright test contact-e2e.spec.js --list`. The older starter suite in tests/records.spec.js is separate.
+Set FIELDY_MODULES to a comma-separated list of exact module names to run a subset. The five contact setup tests still run. Omit --headed for headless mode. List the tests without signing in with `npx playwright test Contact.spec.js --list`. The Company test remains in tests/records.spec.js.
 
 ## General Service job from a new contact
 
@@ -55,7 +62,7 @@ $previous = $env:FIELDY_ENABLE_WRITES
 try {
   $env:FIELDY_ENABLE_WRITES = 'yes'
   $env:FIELDY_MODULES = 'Job'
-  npx playwright test contact-e2e.spec.js --headed
+  npx playwright test Contact.spec.js --headed
 } finally {
   $env:FIELDY_MODULES = $previousModules
   $env:FIELDY_ENABLE_WRITES = $previous
@@ -75,7 +82,7 @@ $previous = $env:FIELDY_ENABLE_WRITES
 try {
   $env:FIELDY_ENABLE_WRITES = 'yes'
   $env:FIELDY_MODULES = 'AMC,Task'
-  npx playwright test contact-e2e.spec.js --headed
+  npx playwright test Contact.spec.js --headed
 } finally {
   $env:FIELDY_MODULES = $previousModules
   $env:FIELDY_ENABLE_WRITES = $previous
@@ -97,7 +104,7 @@ $previous = $env:FIELDY_ENABLE_WRITES
 try {
   $env:FIELDY_ENABLE_WRITES = 'yes'
   $env:FIELDY_MODULES = 'Visit,Estimate,Invoice,Comments,Follow-up'
-  npx playwright test contact-e2e.spec.js --headed
+  npx playwright test Contact.spec.js --headed
 } finally {
   $env:FIELDY_MODULES = $previousModules
   $env:FIELDY_ENABLE_WRITES = $previous
@@ -128,7 +135,7 @@ $env:FIELDY_ENV = 'qa'
 $previousMode = $env:FIELDY_SMOKE_MODE
 try {
   $env:FIELDY_SMOKE_MODE = 'read'
-  npx playwright test contacts-smoke.spec.js
+  npx playwright test Contact.spec.js
 } finally {
   $env:FIELDY_SMOKE_MODE = $previousMode
 }

@@ -25,7 +25,8 @@ function ActivityPage(page) {
     async function tab(name) {
       guard();
       await page.goto(detail.href);
-      await main.getByText(contact.email, { exact: true }).first().waitFor();
+      const identity = contact.assetName ?? contact.email;
+      await main.getByText(identity, { exact: true }).first().waitFor();
       await main.getByRole('tab', exact(name)).click();
       const panel = main.getByRole('tabpanel', exact(name));
       await panel.waitFor();
@@ -33,10 +34,10 @@ function ActivityPage(page) {
     }
     async function createForm(name, label) {
       const panel = await tab(name);
-      const link = panel.getByRole('link', exact(label));
+      const link = panel.getByRole('link', { name: new RegExp('^' + label + '$', 'i') });
       const url = new URL(await link.getAttribute('href'), detail);
       expect(url.origin).toBe(detail.origin);
-      expect(url.searchParams.get('created_for')).toBe('contact');
+      expect(url.searchParams.get('created_for')).toBe(contact.parentType ?? 'contact');
       expect(url.searchParams.get('id')).toBe(detail.pathname.split('/').filter(Boolean).at(-1));
       await link.click();
       try {
@@ -150,6 +151,7 @@ function ActivityPage(page) {
       await panel.getByRole('button', exact('New follow up')).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByText(contact.name, { exact: true }).first().waitFor();
+      if (contact.assetName) await expect(dialog).toContainText(contact.assetName);
       const email = dialog.getByRole('checkbox', exact('Email'));
       if (await email.isChecked()) await email.click();
       await expect(email).not.toBeChecked();

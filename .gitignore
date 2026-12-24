@@ -1,5 +1,6 @@
 node_modules/
 test-results/
+failure-reports/
 playwright-report/
 .env
 .env.*

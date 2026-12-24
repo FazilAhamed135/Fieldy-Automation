@@ -1,6 +1,6 @@
 const { expect } = require('@playwright/test');
 const { exact } = require('../utils/fieldy');
-const { setAssetDate: setDate } = require('./formControls');
+const { setAssetDate: setDate, uploadFile, UploadFailed } = require('./formControls');
 function dateAfter(today, days) {
   const date = new Date(today);
   date.setDate(date.getDate() + days);
@@ -44,7 +44,7 @@ function TaskAmcPage(page) {
       guard();
       await main.getByText(contact.email, { exact: true }).first().waitFor();
       await main.getByRole('tab', exact(tab)).click();
-      await panel.getByPlaceholder('Search ' + (task ? 'tasks' : tab)).waitFor();
+      await panel.getByRole('table').first().waitFor();
     }
 
     async function choose(id, value) {
@@ -55,6 +55,22 @@ function TaskAmcPage(page) {
     }
 
     async function fill(record, editing) {
+      const formUrl = page.url();
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          return await fillAndSave(record, editing);
+        } catch (error) {
+          // Only an explicit pre-submit transfer failure can restart the unsaved form.
+          if (!(error instanceof UploadFailed) || attempt === 3 || page.url() !== formUrl)
+            throw error;
+          console.warn(error.message, 'Retrying the unsaved form.');
+          await page.reload();
+          await main.locator('#title').waitFor();
+        }
+      }
+    }
+
+    async function fillAndSave(record, editing) {
       guard();
       await main.getByText(contact.name, { exact: true }).first().waitFor();
       const title = main.locator('#title');
@@ -91,14 +107,12 @@ function TaskAmcPage(page) {
           await page.getByRole('option', exact(record.times[i])).click();
         }
       }
-      await main.locator('input#files').setInputFiles({
+      await uploadFile(main.locator('input#files'), {
         name: record.file,
         mimeType: 'text/plain',
         buffer: Buffer.from(record.description),
       });
       await main.getByText(record.file, { exact: true }).waitFor();
-      // Fieldy shows the filename before the upload finishes.
-      await page.waitForTimeout(2000);
       guard();
       await expect(title).toHaveValue(record.title);
       await main
@@ -160,7 +174,7 @@ function TaskAmcPage(page) {
     }
 
     await openTab();
-    const create = panel.getByRole(task ? 'link' : 'button', exact(task ? 'New task' : 'New AMC'));
+    const create = panel.getByRole(task ? 'link' : 'button', { name: task ? /^New task$/i : /^New AMC$/i });
     await panel.getByText('No results found', { exact: true }).waitFor();
     await create.click();
     if (
@@ -177,7 +191,7 @@ function TaskAmcPage(page) {
     }
     await main.locator('#title').waitFor({ timeout: 15000 });
     const url = new URL(page.url());
-    expect(url.searchParams.get('created_for')).toBe('contact');
+    expect(url.searchParams.get('created_for')).toBe(contact.parentType ?? 'contact');
     expect(url.searchParams.get('id')).toBe(detail.pathname.split('/').filter(Boolean).at(-1));
     await fill(first, false);
     const original = await reopen(first);

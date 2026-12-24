@@ -1,8 +1,11 @@
 const { sharedPage } = require('../fixtures/sharedPage');
-const { writes } = require('../utils/environment');
+const { env, writes } = require('../utils/environment');
 delete process.env.DEBUG;
 delete process.env.PWDEBUG;
-const { test } = require('@playwright/test');
+const { test } = require('../fixtures/baseFixture');
+const { RecordPage } = require('../pages/RecordPage');
+const ui = require('../pages/fieldy-ui');
+const { randomUUID } = require('node:crypto');
 const { contactSession } = require('../fixtures/contactSession');
 const { dataForRun } = require('../test-data/contactData');
 const { isSelected } = require('../utils/modules');
@@ -10,10 +13,42 @@ const { JobPage } = require('../pages/JobPage');
 const { TaskAmcPage } = require('../pages/TaskAmcPage');
 const { ActivityPage } = require('../pages/ActivityPage');
 
-// The tests share one tab. sharedPage saves a screenshot and video on failure.
-test.use({ screenshot: 'off', video: 'off' });
+const { origin } = require('../utils/fieldy');
+const { ContactsSmokePage } = require('../pages/ContactsSmokePage');
+
+const smokeMode = process.env.FIELDY_SMOKE_MODE || 'all';
+const includeFlows = smokeMode === 'all';
+
+test.describe('Contact smoke', () => {
+  test('Verify Contacts workspace and profile', async ({ page }) => {
+    test.setTimeout(180000);
+    const shouldEditContact = process.env.FIELDY_SMOKE_MODE === 'create-edit';
+    const progress = { stage: 'loading local configuration' };
+    // Keep configuration errors visible. Browser errors may include form values.
+
+    const url = new URL(env.FIELDY_URL || '/en', origin);
+    if (url.origin !== origin) throw new Error('Unexpected server');
+    if (!env.FIELDY_EMAIL?.trim() || !env.FIELDY_PASSWORD) throw new Error('Missing login details');
+    if (shouldEditContact && !writes) throw new Error('Writes are disabled');
+    if (shouldEditContact && !env.FIELDY_QA_TENANT?.trim())
+      throw new Error('Missing FIELDY_QA_TENANT');
+    try {
+      const contacts = ContactsSmokePage(page, progress, shouldEditContact);
+      await contacts.open(env);
+      if (shouldEditContact) await contacts.createAndEdit(env);
+      console.log(
+        shouldEditContact
+          ? 'PASS - Contact created and renamed.'
+          : 'PASS - Contacts opened and profile email matched.',
+      );
+    } catch {
+      throw new Error('FAIL - ' + progress.stage);
+    }
+  });
+});
 
 test.describe('Fieldy contact', () => {
+  if (!includeFlows) return;
   // Each step needs the contact from the previous step.
   test.describe.configure({ mode: 'serial', retries: 0, timeout: 180000 });
   test.skip(!writes, 'Writes disabled');
@@ -26,7 +61,7 @@ test.describe('Fieldy contact', () => {
   let associate;
   let contactUrl;
 
-  // Sign in once and open the contact list before the first test.
+  // Open the contact list using the run's authenticated session.
   sharedPage(async (browserPage) => {
     page = browserPage;
     const session = await contactSession(page, progress);
@@ -135,4 +170,22 @@ test.describe('Fieldy contact', () => {
       await activityPage.createAndEdit(changed, associate, 'Follow-up');
     });
   }
+});
+
+test.describe('Contact list (QA only)', () => {
+  if (!includeFlows || (process.env.FIELDY_ENV ?? 'qa') !== 'qa') return;
+  test('Contact: create, edit, verify in list', async ({ signedInPage }) => {
+    const recordType = ui.modules.find(module => module.label === 'Contact');
+    const records = RecordPage(signedInPage, recordType, env);
+    const id = randomUUID().slice(0, 8);
+    const originalName = 'QA ' + recordType.label + ' ' + id;
+    const updatedName = originalName + ' Updated';
+    const values = { ...recordType.extraFields };
+    if (recordType.emailField) values[recordType.emailField] = 'qa-' + id + '@example.test';
+
+    await test.step('Create a unique QA record', () => records.create(originalName, values));
+    await test.step('Edit only the newly created record', () =>
+      records.edit(originalName, updatedName));
+    await test.step('Verify the edited name in the list', () => records.findRow(updatedName));
+  });
 });
